@@ -1,0 +1,25 @@
+[package]
+name = "stm32-blink-rust"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+# Ядро ARM Cortex-M
+cortex-m = "0.7"
+# Рантайм: стартап, таблица векторов прерываний, _start
+cortex-m-rt = "0.7"
+# Обработчик паники (halt — зацикливается при панике)
+panic-halt = "1.0"
+# HAL для STM32F4xx, фича stm32f446 включает поддержку именно F446
+stm32f4xx-hal = { version = "0.22", features = ["stm32f446"] }
+# Non-blocking API (block! макрос для UART write)
+nb = "1"
+
+# Отключаем стандартную библиотеку и unwinding для no_std
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+opt-level = "s"   # Оптимизация по размеру
+lto = true        # Link-Time Optimization
