@@ -12,10 +12,32 @@ use stm32f4xx_hal::{
 /// Задержка между итерациями цикла (мс)
 const DELAY_MS: u32 = 500;
 
+/// Размер буфера для преобразования числа в строку
+const ASCII_BUF_SIZE: usize = 16;
+
 /// Преобразует целое число со знаком в ASCII-байты.
-fn int_to_ascii(mut num: i32, buf: &mut [u8; 16]) -> usize {
-    let mut digits = [0u8; 16];
+/// Возвращает количество записанных байт.
+/// Корректно обрабатывает i32::MIN без переполнения.
+fn int_to_ascii(mut num: i32, buf: &mut [u8; ASCII_BUF_SIZE]) -> usize {
+    let mut digits = [0u8; ASCII_BUF_SIZE];
     let mut i = 0;
+
+    // Особая обработка i32::MIN (-2147483648)
+    // Нельзя сделать num = -num, так как это вызовет переполнение
+    if num == i32::MIN {
+        buf[0] = b'-';
+        buf[1] = b'2';
+        buf[2] = b'1';
+        buf[3] = b'4';
+        buf[4] = b'7';
+        buf[5] = b'4';
+        buf[6] = b'8';
+        buf[7] = b'3';
+        buf[8] = b'6';
+        buf[9] = b'4';
+        buf[10] = b'8';
+        return 11;
+    }
 
     let negative = num < 0;
     if negative {
@@ -49,7 +71,7 @@ fn int_to_ascii(mut num: i32, buf: &mut [u8; 16]) -> usize {
 
 #[entry]
 fn main() -> ! {
-    let dp = stm32f4xx_hal::pac::Peripherals::take().unwrap();
+    let dp = stm32f4xx_hal::pac::Peripherals::take().expect("Failed to take peripherals");
 
     // Дефолтные часы: HSI 16 МГц — самый безопасный вариант
     let rcc = dp.RCC.constrain();
@@ -59,7 +81,7 @@ fn main() -> ! {
     let gpioa = dp.GPIOA.split();
     let mut led = gpioa.pa5.into_push_pull_output();
 
-    // ── UART: USART1 на PA9/PA10, AF7 ──────────────────────────────────
+    // ── UART: USART2 на PA2/PA3, AF7 ──────────────────────────────────
     let tx_pin = gpioa.pa2.into_alternate::<7>();
     let rx_pin = gpioa.pa3.into_alternate::<7>();
 
@@ -69,7 +91,7 @@ fn main() -> ! {
         Config::default().baudrate(115_200.bps()),
         &clocks,
     )
-    .unwrap();
+    .expect("Failed to initialize serial");
 
     let (mut tx, _rx) = serial.split();
 
@@ -77,17 +99,19 @@ fn main() -> ! {
     let mut cnt: i32 = 0;
     let mut delay = dp.TIM1.delay_ms(&clocks);
 
+    // Выносим буфер из цикла для эффективности
+    let mut buf = [0u8; ASCII_BUF_SIZE];
+
     loop {
         led.toggle();
 
-        let mut buf = [0u8; 16];
         let len = int_to_ascii(cnt, &mut buf);
 
         for &byte in &buf[..len] {
-            nb::block!(tx.write(byte)).unwrap();
+            nb::block!(tx.write(byte)).expect("Failed to write byte");
         }
-        nb::block!(tx.write(b'\r')).unwrap();
-        nb::block!(tx.write(b'\n')).unwrap();
+        nb::block!(tx.write(b'\r')).expect("Failed to write CR");
+        nb::block!(tx.write(b'\n')).expect("Failed to write LF");
 
         cnt -= 1;
 
