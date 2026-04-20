@@ -1,0 +1,11 @@
+# Поддержка probe-rs для прошивки и отладки
+# Использование: `probe-rs run --chip STM32F446RETx`
+
+[default.probe]
+# chip = "STM32F446RETx" — можно указать здесь или в CLI
+
+[default.flashing]
+enabled = true
+
+[default.general]
+chip = "STM32F446RETx"
